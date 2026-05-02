@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ventas PRO</title>
+  <style>
+    body { font-family: Arial; background: #121212; color: #eee; margin: 0; }
+    h1 { text-align: center; font-size: 22px; }
+    .container { padding: 15px; }
+    input, select, button { padding: 15px; margin: 5px 0; width: 100%; border-radius: 8px; border: none; }
+    input, select { background: #1e1e1e; color: white; }
+    button { background: #2e7d32; color: white; }
+    .rapido { display: flex; gap: 10px; }
+    .rapido button { flex: 1; }
+    .fiado { background: #c62828; }
+    .pagar { background: #1565c0; }
+    .danger { background: #6a1b9a; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border: 1px solid #333; padding: 6px; text-align: center; }
+    th { background: #2e7d32; }
+    .resumen { margin-top: 15px; font-size: 16px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>💰 Ventas</h1>
+
+  <select id="dia">
+    <option>Lunes</option><option>Martes</option><option>Miércoles</option>
+    <option>Jueves</option><option>Viernes</option><option>Sábado</option><option>Domingo</option>
+  </select>
+
+  <select id="producto">
+    <option value="1000">Coca-Cola</option>
+    <option value="500">Jugo</option>
+  </select>
+
+  <input type="text" id="cliente" placeholder="Cliente (solo fiado)">
+
+  <div class="rapido">
+    <button onclick="ventaRapida(1,false)">+1</button>
+    <button onclick="ventaRapida(2,false)">+2</button>
+  </div>
+
+  <div class="rapido">
+    <button class="fiado" onclick="ventaRapida(1,true)">+1 FIADO</button>
+    <button class="fiado" onclick="ventaRapida(2,true)">+2 FIADO</button>
+  </div>
+
+  <input type="number" id="cantidad" placeholder="Cantidad manual">
+  <button onclick="agregarVenta(false)">Agregar</button>
+  <button class="fiado" onclick="agregarVenta(true)">Agregar FIADO</button>
+
+  <button class="danger" onclick="reiniciarSemana()">Reiniciar</button>
+  <button onclick="deshacerReset()">Deshacer borrado</button>
+  <button onclick="descargarCSV()">Descargar Excel</button>
+
+  <table id="tabla">
+    <thead>
+      <tr><th>Producto</th><th>Cant</th><th>Tipo</th><th>Cliente</th><th>Total</th><th>Acción</th></tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <h3>📒 Deudores</h3>
+  <table id="deudores">
+    <thead>
+      <tr><th>Nombre</th><th>Debe</th><th>Acción</th></tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <div class="resumen">
+    <p id="gananciaTotal"></p>
+    <p id="gananciaCoca"></p>
+    <p id="gananciaJugo"></p>
+    <p id="unidadesCoca"></p>
+    <p id="unidadesJugo"></p>
+    <p id="totalFiado"></p>
+  </div>
+
+</div>
+
+<script>
+let ventas = JSON.parse(localStorage.getItem('ventas')) || [];
+let backup = null;
+
+function guardar(){ localStorage.setItem('ventas', JSON.stringify(ventas)); }
+
+function getProducto(){
+  const select = document.getElementById('producto');
+  return { nombre: select.options[select.selectedIndex].text, precio: parseInt(select.value)};
+}
+
+function ventaRapida(cant, fiado){
+  const {nombre, precio} = getProducto();
+  const cliente = document.getElementById('cliente').value;
+  ventas.push({nombre, cantidad:cant, precio, fiado, cliente});
+  guardar(); mostrar();
+}
+
+function agregarVenta(fiado){
+  const {nombre, precio} = getProducto();
+  const cant = parseInt(document.getElementById('cantidad').value);
+  const cliente = document.getElementById('cliente').value;
+  if(isNaN(cant)) return alert('Cantidad inválida');
+  ventas.push({nombre, cantidad:cant, precio, fiado, cliente});
+  guardar(); mostrar();
+}
+
+function eliminar(index){
+  ventas.splice(index,1);
+  guardar(); mostrar();
+}
+
+function mostrar(){
+  const tbody = document.querySelector('#tabla tbody');
+  const deudoresBody = document.querySelector('#deudores tbody');
+  tbody.innerHTML='';
+  deudoresBody.innerHTML='';
+
+  let totalDinero = 0;
+  let coca = 0;
+  let jugo = 0;
+  let unidadesCoca = 0;
+  let unidadesJugo = 0;
+  let fiadoTotal = 0;
+  let deudas = {};
+
+  ventas.forEach((v,i)=>{
+    const total = v.cantidad * v.precio;
+
+    if(v.nombre === 'Coca-Cola') unidadesCoca += v.cantidad;
+    if(v.nombre === 'Jugo') unidadesJugo += v.cantidad;
+
+    if(v.fiado){
+      fiadoTotal += total;
+      if(v.cliente){
+        deudas[v.cliente] = (deudas[v.cliente]||0)+total;
+      }
+    } else {
+      totalDinero += total;
+      if(v.nombre === 'Coca-Cola') coca += total;
+      if(v.nombre === 'Jugo') jugo += total;
+    }
+
+    tbody.innerHTML += `<tr>
+      <td>${v.nombre}</td>
+      <td>${v.cantidad}</td>
+      <td>${v.fiado ? 'Fiado' : 'Pagado'}</td>
+      <td>${v.cliente || '-'}</td>
+      <td>$${total}</td>
+      <td><button onclick="eliminar(${i})">❌</button></td>
+    </tr>`;
+  });
+
+  Object.keys(deudas).forEach(nombre=>{
+    deudoresBody.innerHTML += `<tr>
+      <td>${nombre}</td>
+      <td>$${deudas[nombre]}</td>
+      <td><button class="pagar" onclick="pagar('${nombre}')">Pagó</button></td>
+    </tr>`;
+  });
+
+  document.getElementById('gananciaTotal').innerText = 'Ganancia total: $' + totalDinero;
+  document.getElementById('gananciaCoca').innerText = 'Coca-Cola: $' + coca;
+  document.getElementById('gananciaJugo').innerText = 'Jugo: $' + jugo;
+  document.getElementById('unidadesCoca').innerText = 'Unidades Coca-Cola: ' + unidadesCoca;
+  document.getElementById('unidadesJugo').innerText = 'Unidades Jugo: ' + unidadesJugo;
+  document.getElementById('totalFiado').innerText = 'Fiado: $' + fiadoTotal;
+}
+
+function pagar(nombre){
+  ventas = ventas.map(v=>{
+    if(v.cliente===nombre && v.fiado){
+      return {...v, fiado:false};
+    }
+    return v;
+  });
+  guardar(); mostrar();
+}
+
+function reiniciarSemana(){
+  backup = [...ventas];
+  ventas=[];
+  localStorage.removeItem('ventas');
+  mostrar();
+}
+
+function deshacerReset(){
+  if(backup && backup.length>0){
+    ventas=[...backup];
+    guardar(); mostrar();
+  } else {
+    alert('Nada que recuperar');
+  }
+}
+
+function descargarCSV(){
+  let csv='Producto,Cantidad,Tipo,Cliente,Total\n';
+  ventas.forEach(v=>{
+    csv += `${v.nombre},${v.cantidad},${v.fiado?'Fiado':'Pagado'},${v.cliente||''},${v.cantidad*v.precio}\n`;
+  });
+
+  const blob=new Blob([csv],{type:'text/csv'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;
+  a.download='ventas.csv';
+  a.click();
+}
+
+mostrar();
+</script>
+</body>
+</html>
